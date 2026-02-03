@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remove linha vazia container xml do EPUB</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #333;
+    }
+    .container {
+      background: white;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+      padding: 40px;
+      text-align: center;
+      max-width: 500px;
+      width: 90%;
+    }
+    h1 {
+      margin-bottom: 30px;
+      color: #4a4a4a;
+      font-weight: 300;
+    }
+    .drop-zone {
+      border: 3px dashed #ccc;
+      border-radius: 15px;
+      width: 100%;
+      height: 200px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      cursor: pointer;
+      background: #f9f9f9;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .drop-zone::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(45deg, rgba(102, 126, 234, 0.1), rgba(118, 75, 162, 0.1));
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .drop-zone:hover::before,
+    .drop-zone.dragover::before {
+      opacity: 1;
+    }
+    .drop-zone.dragover {
+      border-color: #667eea;
+      background: #f0f4ff;
+      transform: scale(1.02);
+    }
+    .drop-zone p {
+      margin: 0;
+      color: #666;
+      font-size: 18px;
+      z-index: 1;
+      position: relative;
+    }
+    .drop-zone.disabled {
+      pointer-events: none;
+      opacity: 0.6;
+    }
+    #status {
+      margin-top: 20px;
+      font-size: 16px;
+      color: #4a4a4a;
+      min-height: 20px;
+    }
+    .success {
+      color: #28a745;
+    }
+    .error {
+      color: #dc3545;
+    }
+    .loading-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    .loading-overlay.show {
+      opacity: 1;
+      visibility: visible;
+    }
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 5px solid #f3f3f3;
+      border-top: 5px solid #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    .loading-text {
+      color: white;
+      font-size: 18px;
+      margin-top: 20px;
+      text-align: center;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Remove linha vazia container xml do EPUB</h1>
+    <div class="drop-zone" id="dropZone">
+      <p>Arraste seu arquivo EPUB aqui ou clique para selecionar</p>
+      <input type="file" id="fileInput" accept=".epub" style="display: none;">
+    </div>
+    <div id="status"></div>
+  </div>
+  <div class="loading-overlay" id="loadingOverlay">
+    <div>
+      <div class="spinner"></div>
+      <div class="loading-text" id="loadingText">Processando...</div>
+    </div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const status = document.getElementById('status');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const loadingText = document.getElementById('loadingText');
+
+    dropZone.addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        uploadFile(files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        uploadFile(file);
+      }
+    });
+
+    function uploadFile(file) {
+      status.textContent = '';
+      status.className = '';
+      dropZone.classList.add('disabled');
+      loadingOverlay.classList.add('show');
+      loadingText.textContent = 'Enviando arquivo...';
+
+      const formData = new FormData();
+      formData.append('epub', file);
+
+      loadingText.textContent = 'Processando EPUB...';
+      fetch('/upload', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => {
+        if (response.ok) {
+          loadingText.textContent = 'Preparando download...';
+          return response.blob();
+        } else {
+          throw new Error('Falha no processamento');
+        }
+      })
+      .then(blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        loadingOverlay.classList.remove('show');
+        status.textContent = 'Processamento concluído!';
+        status.className = 'success';
+        dropZone.classList.remove('disabled');
+      })
+      .catch(error => {
+        loadingOverlay.classList.remove('show');
+        status.textContent = 'Erro: ' + error.message;
+        status.className = 'error';
+        dropZone.classList.remove('disabled');
+      });
+    }
+  </script>
+</body>
+</html>
